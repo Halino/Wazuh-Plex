@@ -1,0 +1,39 @@
+<!--
+  Plex Media Server decoders for Wazuh.
+
+  Plex Media Server writes its activity to a plain-text file, "Plex Media
+  Server.log", one event per line, in this shape:
+
+      [0x7f3a1c] INFO - Completed: [203.0.113.10:52012 (WAN)] 403 GET /library/sections
+      [0x7f3a1c] INFO - Account signed in: user alice
+      [0x7f3a1c] ERROR - Database is locked, retrying
+
+  The prefix is a thread id in hex (`[0x...]`), a log LEVEL (INFO / WARN /
+  ERROR / DEBUG / VERBOSE / FATAL) and a free-text message. HTTP request lines
+  ("Request:" / "Completed:") additionally carry the client IP, the network
+  side (WAN / LAN), the HTTP status code, the method and the URL.
+
+  These decoders are content-based: the prematch keys on the `[0x...] LEVEL - `
+  prefix, so lines decode with OR without a leading syslog header. A Wazuh
+  agent typically reads the file directly with <localfile> (see
+  wazuh/ossec-plex.conf.snippet).
+-->
+
+<!-- Parent: any Plex Media Server log line ([0x...] LEVEL - ...). -->
+<decoder name="plex">
+  <prematch type="pcre2">\[0x[0-9a-f]+\] \w+ - </prematch>
+</decoder>
+
+<!-- HTTP request/response line: client IP / network / status / method / URL. -->
+<decoder name="plex">
+  <parent>plex</parent>
+  <regex type="pcre2">(?:Request|Completed): \[((?:\d{1,3}\.){3}\d{1,3}):\d+ ?\(?(WAN|LAN)?\)?\](?: (\d{3}))? (\w+) (\S+)</regex>
+  <order>srcip,plex_network,plex_status,plex_method,plex_url</order>
+</decoder>
+
+<!-- Generic line: log level + free-text message. -->
+<decoder name="plex">
+  <parent>plex</parent>
+  <regex type="pcre2">\[0x[0-9a-f]+\] (\w+) - (.+)$</regex>
+  <order>plex_level,plex_message</order>
+</decoder>

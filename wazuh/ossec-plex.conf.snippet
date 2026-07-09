@@ -1,0 +1,47 @@
+<!--
+  Snippet for ossec.conf (inside <ossec_config>) on the host running Plex,
+  where a Wazuh AGENT reads "Plex Media Server.log" directly.
+
+  The decoders are content-based (they key on the "[0x...] LEVEL - " prefix),
+  so log_format "syslog" works even though the file is not real syslog: it just
+  makes Wazuh read the file line by line.
+
+  Adjust <location> to your Plex log path. Common locations:
+
+    Linux (native package):
+      /var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log
+
+    Docker (linuxserver/plex, plexinc/pms-docker) - path INSIDE the container,
+    so bind-mount it out or run the agent in the same container/namespace:
+      /config/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log
+
+    QNAP / Synology (Plex app data directory), e.g.:
+      /share/CACHEDEV1_DATA/.qpkg/PlexMediaServer/Library/Plex Media Server/Logs/Plex Media Server.log
+      /volume1/Plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log
+-->
+
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log</location>
+</localfile>
+
+<!--
+  Tip: Plex logs at DEBUG by default and is very chatty. To cut the volume,
+  turn OFF verbose logging in Plex: Settings > General > "Enable Plex Media
+  Server debug logging" (leave unchecked) and disable "verbose logging". The
+  rules in this repo already silence the routine chatter (base level 0), so
+  only 401/403 access-denied, account-security and true crashes are surfaced.
+
+  Alternative: if a syslog relay (rsyslog) already forwards the Plex log to the
+  Wazuh manager, receive it there instead of reading the file:
+
+  <remote>
+    <connection>syslog</connection>
+    <port>514</port>
+    <protocol>udp</protocol>
+    <allowed-ips>192.168.0.0/16</allowed-ips>
+  </remote>
+
+  Decoders/rules load automatically from /var/ossec/etc/decoders/ and
+  /var/ossec/etc/rules/.
+-->

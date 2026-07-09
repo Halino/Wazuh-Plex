@@ -1,0 +1,35 @@
+# Sample Plex Media Server log lines for testing with wazuh-logtest
+# Run: /var/ossec/bin/wazuh-logtest
+# Then paste any line below (without the leading "# " comment prefix).
+# IP addresses are RFC 5737 / RFC 1918 documentation ranges.
+# NOTE: these decoders are CONTENT-BASED (prematch on the "[0x...] LEVEL - "
+# prefix), so - unlike syslog-keyed decoders - the lines decode WITHOUT any
+# leading "Mon DD HH:MM:SS host " syslog header. Paste them exactly as-is.
+
+# ---- HTTP access DENIED 403 from a WAN client (rule 110301) ----
+[0x7f3a1c] INFO - Completed: [203.0.113.10:52012 (WAN)] 403 GET /library/sections
+
+# ---- HTTP 401 from localhost: transcoder/app self-request, silenced (rule 110302) ----
+[0x7f3a1c] INFO - Completed: [127.0.0.1:32400 (LAN)] 401 GET /:/transcode/universal/start
+
+# ---- Normal completed request (200): stays at the silent base (rule 110300) ----
+[0x7f3a1c] DEBUG - Completed: [192.0.2.50:41000 (LAN)] 200 GET /library/metadata/12345
+
+# ---- Account security event: failed authentication (rule 110304) ----
+[0x7f3a1c] WARN - Failed to authenticate token for account bob
+
+# ---- Account security event: new device (rule 110304) ----
+[0x7f3a1c] INFO - New device added to account: LivingRoom TV from 198.51.100.23
+
+# ---- Account sign-in (rule 110305) ----
+[0x7f3a1c] INFO - Account signed in: user alice
+
+# ---- CRITICAL error: database integrity/stability (rule 110306) ----
+[0x7f3a1c] ERROR - Database is locked, retrying
+
+# ---- Operational transcode/request error: noise, silenced (rule 110307) ----
+[0x7f3a1c] ERROR - [Req#42] Failed to start transcode session for ClientProfile
+
+# To exercise correlations:
+# - Paste the 403 WAN line 12+ times within 120 s (same source IP) to trigger
+#   110303 (BURST of denied accesses - possible brute-force/scan, T1110).
