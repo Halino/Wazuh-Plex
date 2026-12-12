@@ -2,7 +2,7 @@
   Snippet for ossec.conf (inside <ossec_config>) on the host running Plex,
   where a Wazuh AGENT reads "Plex Media Server.log" directly.
 
-  The decoders are content-based (they key on the "[0x...] LEVEL - " prefix),
+  The decoders match the Plex thread ID and log level,
   so log_format "syslog" works even though the file is not real syslog: it just
   makes Wazuh read the file line by line.
 
@@ -26,11 +26,14 @@
 </localfile>
 
 <!--
-  Tip: Plex logs at DEBUG by default and is very chatty. To cut the volume,
-  turn OFF verbose logging in Plex: Settings > General > "Enable Plex Media
-  Server debug logging" (leave unchecked) and disable "verbose logging". The
-  rules in this repo already silence the routine chatter (base level 0), so
-  only 401/403 access-denied, account-security and true crashes are surfaced.
+  Keep Plex debug logging on for HTTP request visibility and leave verbose
+  logging off. The rules keep routine events out of the alert stream.
+
+  Optional agent-side volume filter. If Plex emits known activity completion
+  chatter, add this exact ignore to the localfile block after checking your
+  format. The original Plex file keeps the lines that the agent skips.
+
+    <ignore type="PCRE2">^(?:[A-Za-z]{3} +\d{1,2}, \d{4} \d{2}:\d{2}:\d{2}\.\d+ )?\[(?:0x[0-9a-fA-F]+|\d+)\] DEBUG - (?:\[Req#[^\]]+\] )?Activity: Ended (?:sub)?activity [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.$</ignore>
 
   Alternative: if a syslog relay (rsyslog) already forwards the Plex log to the
   Wazuh manager, receive it there instead of reading the file:
