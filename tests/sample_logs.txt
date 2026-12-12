@@ -19,7 +19,7 @@ Oct 24, 2025 10:00:00.001 [16384] DEBUG - [Req#10] Completed: [2001:db8::10:5201
 [0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (Loopback)] 403 GET /?probe=plex-health
 
 # ---- The decoded plex_url contains only / (always 110301 for this signature) ----
-[0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (LAN)] 401 GET /?X-Plex-Token=synthetic-fixture
+[0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (LAN)] 401 GET /?X-Plex-Token=[REDACTED]
 
 # ---- Normal completed request (200): stays at the silent base (rule 110300) ----
 [0x7f3a1c] DEBUG - Completed: [192.0.2.50:41000 (LAN)] 200 GET /library/metadata/12345
