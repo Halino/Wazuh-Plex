@@ -1,35 +1,59 @@
 # Sample Plex Media Server log lines for testing with wazuh-logtest
 # Run: /var/ossec/bin/wazuh-logtest
 # Then paste any line below (without the leading "# " comment prefix).
-# IP addresses are RFC 5737 / RFC 1918 documentation ranges.
-# NOTE: these decoders are CONTENT-BASED (prematch on the "[0x...] LEVEL - "
-# prefix), so - unlike syslog-keyed decoders - the lines decode WITHOUT any
+# Non-loopback addresses use RFC 5737 and RFC 3849 documentation ranges.
+# These decoders match the thread ID and log level, so they decode without any
 # leading "Mon DD HH:MM:SS host " syslog header. Paste them exactly as-is.
 
 # ---- HTTP access DENIED 403 from a WAN client (rule 110301) ----
 [0x7f3a1c] INFO - Completed: [203.0.113.10:52012 (WAN)] 403 GET /library/sections
 
-# ---- HTTP 401 from localhost: transcoder/app self-request, silenced (rule 110302) ----
-[0x7f3a1c] INFO - Completed: [127.0.0.1:32400 (LAN)] 401 GET /:/transcode/universal/start
+# ---- HTTP 401 from an IPv6 peer (rule 110301) ----
+Oct 24, 2025 10:00:00.001 [16384] DEBUG - [Req#10] Completed: [2001:db8::10:52012] 401 GET /library/sections
+
+# ---- HTTP 401 from loopback (rule 110301 by default, 110302 if enabled) ----
+[0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (Loopback)] 401 GET /?probe=plex-health
+[0x7f3a1c] DEBUG - Completed: [::1:52012] 401 GET /?probe=plex-health
+
+# ---- Loopback 403 remains visible with or without the optional rule (110301) ----
+[0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (Loopback)] 403 GET /?probe=plex-health
+
+# ---- The decoded plex_url contains only / (always 110301 for this signature) ----
+[0x7f3a1c] DEBUG - Completed: [127.0.0.1:52012 (LAN)] 401 GET /?X-Plex-Token=[REDACTED]
 
 # ---- Normal completed request (200): stays at the silent base (rule 110300) ----
 [0x7f3a1c] DEBUG - Completed: [192.0.2.50:41000 (LAN)] 200 GET /library/metadata/12345
 
+# ---- Request path mentioning unauthorized stays at the base (rule 110300) ----
+[0x7f3a1c] DEBUG - [Req#11] Request: [203.0.113.10:52012 (WAN)] GET /unauthorized
+
+# ---- Plex subnet request labels are decoded (rule 110300) ----
+[0x7f3a1c] DEBUG - [Req#17] Request: [192.0.2.50:41000 (Subnet)] GET /library/sections
+[0x7f3a1c] DEBUG - [Req#18] Request: [[2001:db8::50]:41000 (Allowed Network (Subnet))] GET /library/sections
+
 # ---- Account security event: failed authentication (rule 110304) ----
-[0x7f3a1c] WARN - Failed to authenticate token for account bob
+[0x7f3a1c] ERROR - [Req#12] Failed to authenticate token for account example
 
 # ---- Account security event: new device (rule 110304) ----
-[0x7f3a1c] INFO - New device added to account: LivingRoom TV from 198.51.100.23
+[0x7f3a1c] INFO - New device added to account: Example Client from 198.51.100.23
 
 # ---- Account sign-in (rule 110305) ----
-[0x7f3a1c] INFO - Account signed in: user alice
+[0x7f3a1c] INFO - Account signed in: user example
 
 # ---- CRITICAL error: database integrity/stability (rule 110306) ----
-[0x7f3a1c] ERROR - Database is locked, retrying
+[0x7f3a1c] ERROR - [Req#13] SQLite3: database is locked, retrying
+[0x7f3a1c] ERROR - Soci Exception handled: Cannot commit transaction. database is locked
+[0x7f3a1c] ERROR - [Req#19] Soci Exception handled: sqlite3_statement_backend::loadOne: database disk image is malformed
+[0x7f3a1c] ERROR - Database corruption: sqlite3_statement_backend::loadOne: disk I/O error
+
+# ---- A media title containing database words stays at the base (rule 110300) ----
+[0x7f3a1c] ERROR - [Req#20] Could not load media title "Database corruption: A Documentary"
 
 # ---- Operational transcode/request error: noise, silenced (rule 110307) ----
 [0x7f3a1c] ERROR - [Req#42] Failed to start transcode session for ClientProfile
 
 # To exercise correlations:
-# - Paste the 403 WAN line 12+ times within 120 s (same source IP) to trigger
-#   110303 (BURST of denied accesses - possible brute-force/scan, T1110).
+# - In a fresh session, send 11 copies of the 403 WAN line, then a completed
+#   denial from another address and a 200 from the first address. The next 403
+#   from the first address within 120 s should produce rule 110303.
+# - Repeat with IPv6 in a fresh session.

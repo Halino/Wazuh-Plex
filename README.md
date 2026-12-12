@@ -8,8 +8,8 @@ stability - without drowning in Plex's very chatty DEBUG output.
 
 | File | Purpose |
 |------|--------|
-| `wazuh/decoders/plex_decoders.xml` | Parse `Plex Media Server.log` lines (`[0x...] LEVEL - ...`), including HTTP request/response lines |
-| `wazuh/rules/plex_rules.xml` | HTTP access-denied, brute-force burst, account security, sign-in, critical errors |
+| `wazuh/decoders/plex_decoders.xml` | Parse `Plex Media Server.log` lines with a hex or decimal thread ID, including HTTP requests and responses |
+| `wazuh/rules/plex_rules.xml` | Individual HTTP denials, denial bursts, account security, sign-ins and critical errors |
 | `wazuh/ossec-plex.conf.snippet` | Example `localfile` config to read the Plex log |
 | `tests/sample_logs.txt` | Sample lines for `wazuh-logtest` |
 
@@ -19,24 +19,25 @@ Plex Media Server writes one event per line to `Plex Media Server.log`:
 
 ```
 [0x7f3a1c] INFO - Completed: [203.0.113.10:52012 (WAN)] 403 GET /library/sections
-[0x7f3a1c] INFO - Account signed in: user alice
+[0x7f3a1c] INFO - Account signed in: user example
 [0x7f3a1c] ERROR - Database is locked, retrying
 ```
 
-Each line starts with a hex thread id (`[0x...]`), a log **LEVEL**
+The log prefix contains a thread ID in hex (`[0x...]`) or decimal, a **level**
 (INFO / WARN / ERROR / DEBUG / VERBOSE / FATAL) and a free-text message. HTTP
-request lines (`Request:` / `Completed:`) additionally carry the client IP, the
-network side (**WAN**/**LAN**), the HTTP status code, the method and the URL.
+lines record an IPv4 or IPv6 peer, the method and the request target. The
+network label is optional. Supported labels are **WAN**, **LAN**, **Loopback**,
+**Subnet** and **Allowed Network (Subnet)**. Only completed responses
+contribute an HTTP denial to the rules.
 
-Fields extracted:
-
-- HTTP lines: `srcip`, `plex_network` (WAN/LAN), `plex_status` (HTTP code),
-  `plex_method`, `plex_url`
+- HTTP lines: `plex_http_event` (Request/Completed), `srcip` (peer as logged by
+  Plex), `plex_network` (label when logged), `plex_status` (HTTP code when logged),
+  `plex_method`, `plex_url` (target without query string or fragment)
 - Generic lines: `plex_level` (INFO/ERROR/...), `plex_message`
 
-> The decoders are **content-based**: the prematch keys on the `[0x...] LEVEL - `
-> prefix, so lines decode with **or without** a leading syslog header. A Wazuh
-> agent typically reads the file directly with `<localfile>`.
+> The decoders match the thread ID and level, so lines decode with or without
+> a leading syslog header. A Wazuh agent typically reads the file directly
+> with `<localfile>`.
 
 ## Rules
 
@@ -44,48 +45,73 @@ Fields extracted:
 |---------|-------|---------|-------|
 | 110300 | 0 | Grouping (any Plex log line) - silent by design | — |
 | 110301 | 3 | HTTP access denied (401 / 403) | — |
-| 110302 | 0 | 401/403 from localhost (transcoder/app self-request) - silenced | — |
-| 110303 | 8 | Burst of denied accesses (12 / 120 s, same IP) - brute-force / scan | T1110 |
+| 110302 | 0 | Optional suppression for one verified loopback probe | — |
+| 110303 | 8 | 12 completed 401/403 responses in 120 seconds from the same IP, agent and log location | T1110 |
 | 110304 | 8 | Account security event (new device, token invalid/expired, auth failed, account locked) | — |
 | 110305 | 5 | Account sign-in (audit) | — |
 | 110306 | 4 | **Critical error** (corruption / crash / panic / OOM / DB locked) | — |
-| 110307 | 0 | Operational transcode/request error - silenced | — |
+| 110307 | 0 | Known transcode-start error - silenced | — |
 
 Rule IDs use a dedicated **110300-110307** block.
 
-### Why the base is silent (DEBUG noise)
+Keep Plex debug logging enabled if you monitor requests, and leave verbose
+logging off. Rules `110300` and `110307` keep routine traffic out of the alert
+stream. The `[Req#…]` prefix also appears on genuine errors, so the presence
+of a request ID alone does not silence an authentication or database diagnostic.
+[Plex logging settings](https://support.plex.tv/articles/200289496-general/)
 
-Plex logs at **DEBUG** by default and is **extremely chatty** - it writes
-thousands of lines an hour: every HTTP request, every transcode step, every
-timeline update. Alerting on all of it would bury the signal, so:
+### Optional loopback probe suppression
 
-- **The base grouping rule `110300` is level 0** (silent). Real detections build
-  on top of it - only HTTP access-denied, account-security and true crashes are
-  surfaced.
-- **`110307` silences transcode/request error noise.** Plex constantly logs
-  `ERROR`/`FATAL` lines for benign things (`[Req#...]`, transcode session
-  hiccups, `ClientProfile`, `EventSource`, `pubsub`, metadata type mismatches).
-  These are silenced so they do not drown the genuine `110306` crashes
-  (corruption, panic, deadlock, out-of-memory, database locked, segmentation).
-- **`110302` silences localhost self-requests.** The transcoder and local apps
-  routinely hit the server on `127.0.0.1` and get 401/403 as part of normal
-  operation - not a security event, so it is silenced (while `110301` still
-  surfaces real 401/403 from LAN/WAN clients, and `110303` correlates bursts).
-
-You can also cut the volume at the source - see the tip in
-`wazuh/ossec-plex.conf.snippet` for turning off Plex debug/verbose logging.
+A reverse proxy or shared relay can make remote traffic appear to come from
+loopback. The default rules keep those denials visible. To quiet a confirmed
+host-local unauthenticated probe on a directly accessed Plex server, enable
+the commented `110302` rule in `plex_rules.xml` only after confirming the
+probe has a dedicated signature. The example matches a completed
+`401 GET /?probe=plex-health` from `127.0.0.1` or `::1`. A completed 401 cannot
+establish which credentials a request sent. Keep the rule disabled when the
+signature is shared or the origin is uncertain. Check that the exact probe is
+silenced and that a `403`, a different target and a non-loopback source still
+produce `110301`. Rule `110302` keeps the matched probe out of the burst count.
 
 ## Deployment
 
 ```bash
 sudo cp wazuh/decoders/plex_decoders.xml /var/ossec/etc/decoders/
 sudo cp wazuh/rules/plex_rules.xml       /var/ossec/etc/rules/
-sudo systemctl restart wazuh-manager
+sudo /var/ossec/bin/wazuh-analysisd -t && sudo systemctl restart wazuh-manager
 ```
 
 Then point a Wazuh agent at the Plex log file (it lives on the Plex host). See
 `wazuh/ossec-plex.conf.snippet` for the `<localfile>` block and the typical log
 paths on Linux, NAS and Docker.
+
+After deploying or changing log paths, confirm that Plex writes a fresh log
+entry and that the Wazuh agent can read the active file after a rotation. In
+Wazuh, confirm a fresh expected Plex alert at the agent and location you
+configured. Compare the original event time with its arrival time to catch
+replay or backlog. Use a known, normal action that produces a Plex alert in
+your environment, such as a sign-in when Plex records it. An agent connection
+and a passing `wazuh-logtest` check cover different parts of the pipeline.
+Investigate a silent source before drawing conclusions from missing alerts.
+
+## Investigating bursts and sharing evidence
+
+Rule `110303` indicates repeated denied requests and can also reflect an
+expired client token. For the same time window, compare the affected agent and
+location, status codes, methods, endpoint categories and any account-security
+or sign-in events. Use trusted ingress logs for client attribution if a proxy
+or relay is on the path. Review any successful requests or account changes
+separately before escalating an incident.
+
+`plex_url` now omits query strings and fragments. Update any local rules or
+dashboards that use query values. Wazuh can still store the original line in
+`full_log` or correlation context, and `plex_message` includes the original
+message. Restrict access to the original Plex logs and affected Wazuh records.
+If credentials may appear in the source, redact them before ingestion and
+inspect a synthetic sample through alerts and archives before using the feed.
+Share aggregate counts, coarse time windows and endpoint categories. Use
+synthetic or consistently pseudonymized examples instead of raw logs, addresses,
+account names, library identifiers, request parameters or credentials.
 
 ## Testing
 
@@ -102,7 +128,12 @@ Paste, for example (no syslog header needed - the decoder is content-based):
 Expected: decoder `plex`, rule **110301** (access_denied, HTTP 403 from
 `203.0.113.10`).
 
-See `tests/sample_logs.txt` for the full set.
+Use one fresh `wazuh-logtest` session per burst sequence. In one session, send
+11 completed denials from one peer, then a completed denial from a different
+peer and a successful response from the first peer. Those events should stay
+at `110301` and `110300` respectively. The next completed denial from the
+first peer should match `110303`. Repeat in a fresh session with IPv6 samples.
+See `tests/sample_logs.txt` for the synthetic inputs.
 
 ## Compatibility
 

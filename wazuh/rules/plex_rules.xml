@@ -5,9 +5,8 @@
   Plex logs at DEBUG by default and is EXTREMELY chatty (thousands of lines an
   hour), so the base grouping rule is level 0 (silent) by design. Only a small
   set of security-relevant events is surfaced: HTTP access-denied (401/403),
-  account-security events, and genuine integrity/stability crashes. Noise that
-  looks scary but is not (localhost self-requests, transcode/request errors) is
-  explicitly silenced. MITRE ATT&CK mappings included.
+  account-security events, and explicit integrity/stability failures. A narrow
+  opt-in rule is available for installations with a verified local probe.
 -->
 <group name="plex,syslog,">
 
@@ -24,25 +23,30 @@
   <!-- HTTP access denied (401 Unauthorized / 403 Forbidden). -->
   <rule id="110301" level="3">
     <if_sid>110300</if_sid>
+    <field name="plex_http_event">^Completed$</field>
     <field name="plex_status" type="pcre2">^(401|403)$</field>
     <description>Plex: HTTP access DENIED $(plex_status) from $(srcip) - $(plex_url)</description>
     <group>plex,access_denied,</group>
   </rule>
 
-  <!-- Localhost self-requests (transcoder / local app) return 401/403 as part
-       of normal operation: not a security event, silence it. -->
+  <!-- BEGIN OPTIONAL LOOPBACK PROBE -->
+  <!--
   <rule id="110302" level="0">
     <if_sid>110301</if_sid>
-    <srcip>127.0.0.1</srcip>
-    <description>Plex: internal 401/403 from localhost (transcode/app) - not security, silenced.</description>
+    <field name="plex_message" type="pcre2">^(?:\[[^\]]+\]\s*)*Completed: \[(?:127\.0\.0\.1|::1|\[::1\]):\d+ ?(?:\((?:LAN|Loopback)\))?\] 401 GET /\?probe=plex-health(?:\s|$)</field>
+    <description>Plex: verified local unauthenticated probe - silenced.</description>
     <group>plex,</group>
   </rule>
+  -->
+  <!-- END OPTIONAL LOOPBACK PROBE -->
 
-  <!-- Burst of denied accesses from one source = brute-force / scan. -->
+  <!-- Count only completed denials from the same peer and log source. -->
   <rule id="110303" level="8" frequency="12" timeframe="120">
+    <if_sid>110301</if_sid>
     <if_matched_sid>110301</if_matched_sid>
-    <same_source_ip />
-    <description>Plex: BURST of denied accesses (401/403) from $(srcip) - possible brute-force/scan.</description>
+    <same_srcip />
+    <same_location />
+    <description>Plex: burst of HTTP denials (401/403) from $(srcip) - investigate client retries, scanning or authentication abuse.</description>
     <group>plex,authentication_failures,</group>
     <mitre>
       <id>T1110</id>
@@ -55,7 +59,8 @@
        account locked/suspicious. -->
   <rule id="110304" level="8">
     <if_sid>110300</if_sid>
-    <match type="pcre2">(?i)new device|device added|claimed|token (invalid|expired)|authentication failed|failed to authenticate|unauthorized|account.{0,20}(locked|suspicious|compromis)</match>
+    <field name="plex_message" type="pcre2" negate="yes">^(?:\[[^\]]+\]\s*)*(?:Request|Completed|Extras):</field>
+    <match type="pcre2">(?i)new device|device added|\bclaimed\b|token (invalid|expired)|authentication failed|failed to authenticate|unauthorized|account.{0,20}(locked|suspicious|compromis)</match>
     <description>Plex: account SECURITY event - $(plex_message)</description>
     <group>plex,authentication,</group>
   </rule>
@@ -63,6 +68,7 @@
   <!-- Account sign-in (audit trail). -->
   <rule id="110305" level="5">
     <if_sid>110300</if_sid>
+    <field name="plex_message" type="pcre2" negate="yes">^(?:\[[^\]]+\]\s*)*(?:Request|Completed|Extras):</field>
     <match type="pcre2">(?i)signed in|signing in</match>
     <description>Plex: account sign-in - $(plex_message)</description>
     <group>plex,authentication,</group>
@@ -74,17 +80,17 @@
   <rule id="110306" level="4">
     <if_sid>110300</if_sid>
     <field name="plex_level" type="pcre2">^(ERROR|FATAL)$</field>
-    <match type="pcre2">(?i)corrupt|crash|panic|deadlock|out of memory|database is locked|segmentation</match>
+    <field name="plex_message" type="pcre2">(?i)^(?:\[[^\]]+\]\s*)*(?:SQLite3?:.*(?:corrupt|database is locked|malformed)|Soci Exception handled:.*\bdatabase (?:is locked|disk image is malformed|corruption)\b|database (?:is locked\b|disk image is malformed\b|is corrupt(?:ed)?\b|corruption:)|out of memory\b|segmentation fault\b|panic:|deadlock detected\b|(?:fatal )?crash detected\b)</field>
     <description>Plex: CRITICAL error (integrity/stability) - $(plex_message)</description>
     <group>plex,</group>
   </rule>
 
-  <!-- Operational transcode/request errors are constant and benign: silence
-       so they do not drown the CRITICAL errors above. -->
+  <!-- A request context is shared by routine errors and real diagnostics.
+       Silence the known message itself. Other unmatched logs stay at 110300. -->
   <rule id="110307" level="0">
     <if_sid>110300</if_sid>
     <field name="plex_level" type="pcre2">^(ERROR|FATAL)$</field>
-    <match type="pcre2">(?i)\[Req#|transcod|ClientProfile|EventSource|pubsub|metadata type</match>
+    <field name="plex_message" type="pcre2">(?i)^(?:\[[^\]]+\]\s*)*Failed to start transcode session(?: for ClientProfile)?\.?$</field>
     <description>Plex: operational transcode/request error - noise, silenced.</description>
     <group>plex,</group>
   </rule>

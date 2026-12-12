@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Decode IPv4 and IPv6 peers, distinguish requests from completions, and omit
+  query strings and fragments from the decoded `plex_url`.
+- Correlate completed 401/403 responses from the same peer and log location.
+  Keep loopback denials visible by default and provide an opt-in `110302` rule
+  for a verified local unauthenticated probe.
+- Keep HTTP log text out of account rules and preserve explicit security and
+  stability diagnostics with a request prefix.
+- Document selective forwarding, fresh source verification and privacy-aware
+  investigation of HTTP denial bursts.
+
 ### Added
 - Initial release: Plex Media Server decoders and rules for Wazuh.
 - **Decoder** `plex`: content-based parser for `Plex Media Server.log` lines
