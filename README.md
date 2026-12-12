@@ -26,11 +26,12 @@ Plex Media Server writes one event per line to `Plex Media Server.log`:
 The log prefix contains a thread ID in hex (`[0x...]`) or decimal, a **level**
 (INFO / WARN / ERROR / DEBUG / VERBOSE / FATAL) and a free-text message. HTTP
 lines record an IPv4 or IPv6 peer, the method and the request target. The
-**WAN**, **LAN** or **Loopback** label is optional. Only completed responses
+network label is optional. Supported labels are **WAN**, **LAN**, **Loopback**,
+**Subnet** and **Allowed Network (Subnet)**. Only completed responses
 contribute an HTTP denial to the rules.
 
 - HTTP lines: `plex_http_event` (Request/Completed), `srcip` (peer as logged by
-  Plex), `plex_network` (WAN/LAN/Loopback), `plex_status` (HTTP code when logged),
+  Plex), `plex_network` (label when logged), `plex_status` (HTTP code when logged),
   `plex_method`, `plex_url` (target without query string or fragment)
 - Generic lines: `plex_level` (INFO/ERROR/...), `plex_message`
 

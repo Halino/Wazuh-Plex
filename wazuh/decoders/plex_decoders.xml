@@ -11,7 +11,7 @@
   The prefix is a thread ID in hex or decimal, a log LEVEL (INFO / WARN /
   ERROR / DEBUG / VERBOSE / FATAL) and a free-text message. HTTP request lines
   ("Request:" / "Completed:") additionally carry the client IP, the network
-  side (WAN / LAN / Loopback) when logged, the method and the request target.
+  label when logged, the method and the request target.
   Completed lines also carry the HTTP status code. The decoded URL omits
   query strings and fragments. The original log line can still contain them.
 
@@ -28,7 +28,7 @@
 <!-- Accept IPv4 and IPv6, including a bracketed IPv6 address inside the peer field. -->
 <decoder name="plex">
   <parent>plex</parent>
-  <regex offset="after_parent" type="pcre2">^(?:\[[^\]]+\]\s*)*(Request|Completed): \[(?|\[([0-9a-fA-F:.]+)\]|([0-9a-fA-F:.]+)):\d+ ?(?:\((WAN|LAN|Loopback)\))?\](?: (\d{3}))? ([\w-]+) ([^?#\s]+)</regex>
+  <regex offset="after_parent" type="pcre2">^(?:\[[^\]]+\]\s*)*(Request|Completed): \[(?|\[([0-9a-fA-F:.]+)\]|([0-9a-fA-F:.]+)):\d+ ?(?:\((WAN|LAN|Loopback|Subnet|Allowed Network \(Subnet\))\))?\](?: (\d{3}))? ([\w-]+) ([^?#\s]+)</regex>
   <order>plex_http_event,srcip,plex_network,plex_status,plex_method,plex_url</order>
 </decoder>
 

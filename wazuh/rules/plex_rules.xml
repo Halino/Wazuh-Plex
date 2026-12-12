@@ -80,7 +80,7 @@
   <rule id="110306" level="4">
     <if_sid>110300</if_sid>
     <field name="plex_level" type="pcre2">^(ERROR|FATAL)$</field>
-    <field name="plex_message" type="pcre2">(?i)^(?:\[[^\]]+\]\s*)*(?:SQLite3?:.*(?:corrupt|database is locked|malformed)|database (?:is locked\b|disk image is malformed\b|is corrupt(?:ed)?\b)|out of memory\b|segmentation fault\b|panic:|deadlock detected\b|(?:fatal )?crash detected\b)</field>
+    <field name="plex_message" type="pcre2">(?i)^(?:\[[^\]]+\]\s*)*(?:SQLite3?:.*(?:corrupt|database is locked|malformed)|Soci Exception handled:.*\bdatabase (?:is locked|disk image is malformed|corruption)\b|database (?:is locked\b|disk image is malformed\b|is corrupt(?:ed)?\b|corruption:)|out of memory\b|segmentation fault\b|panic:|deadlock detected\b|(?:fatal )?crash detected\b)</field>
     <description>Plex: CRITICAL error (integrity/stability) - $(plex_message)</description>
     <group>plex,</group>
   </rule>

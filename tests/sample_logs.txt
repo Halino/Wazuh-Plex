@@ -27,6 +27,10 @@ Oct 24, 2025 10:00:00.001 [16384] DEBUG - [Req#10] Completed: [2001:db8::10:5201
 # ---- Request path mentioning unauthorized stays at the base (rule 110300) ----
 [0x7f3a1c] DEBUG - [Req#11] Request: [203.0.113.10:52012 (WAN)] GET /unauthorized
 
+# ---- Plex subnet request labels are decoded (rule 110300) ----
+[0x7f3a1c] DEBUG - [Req#17] Request: [192.0.2.50:41000 (Subnet)] GET /library/sections
+[0x7f3a1c] DEBUG - [Req#18] Request: [[2001:db8::50]:41000 (Allowed Network (Subnet))] GET /library/sections
+
 # ---- Account security event: failed authentication (rule 110304) ----
 [0x7f3a1c] ERROR - [Req#12] Failed to authenticate token for account example
 
@@ -38,6 +42,12 @@ Oct 24, 2025 10:00:00.001 [16384] DEBUG - [Req#10] Completed: [2001:db8::10:5201
 
 # ---- CRITICAL error: database integrity/stability (rule 110306) ----
 [0x7f3a1c] ERROR - [Req#13] SQLite3: database is locked, retrying
+[0x7f3a1c] ERROR - Soci Exception handled: Cannot commit transaction. database is locked
+[0x7f3a1c] ERROR - [Req#19] Soci Exception handled: sqlite3_statement_backend::loadOne: database disk image is malformed
+[0x7f3a1c] ERROR - Database corruption: sqlite3_statement_backend::loadOne: disk I/O error
+
+# ---- A media title containing database words stays at the base (rule 110300) ----
+[0x7f3a1c] ERROR - [Req#20] Could not load media title "Database corruption: A Documentary"
 
 # ---- Operational transcode/request error: noise, silenced (rule 110307) ----
 [0x7f3a1c] ERROR - [Req#42] Failed to start transcode session for ClientProfile
